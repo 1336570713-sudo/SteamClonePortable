@@ -1,0 +1,13 @@
+# 运行时生成的客户端快照（请勿提交到 GitHub，体积约 1~2GB 且含 Valve 二进制）
+Steam/
+_SteamClone_Old/
+SteamClone.manifest.json
+SteamClone-Info.txt
+SteamClone.settings.json
+
+# 日志与临时文件
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
