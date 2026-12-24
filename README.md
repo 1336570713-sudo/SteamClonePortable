@@ -113,6 +113,48 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\SteamClone.ps1 -SelfTest
 
 该命令会输出自动搜索到的 Steam 路径、筛选出的客户端文件数与体积、隐私过滤命中数（应为 0）以及最大单文件。
 
+## 封装成单个 exe（可选）
+
+有两条路，**推荐「通过 GitHub Release 自动构建」**（见本节末尾，得到原生编译 exe、不依赖本机权限）；若不想用 GitHub Actions，也可在本地用 IExpress 自解压方案：
+
+仓库里带 `build_exe.cmd` 与 `bootstrap.ps1`。在**你自己的 Windows 桌面**双击 `build_exe.cmd`，它会调用系统自带的 **IExpress**（`%WINDIR%\System32\iexpress.exe`，Win10/11 原生自带，无需安装 Visual Studio / .NET SDK / Python，也不用联网和管理员权限），把 `SteamClone.ps1`、`SteamClone.cmd`、`bootstrap.ps1` 打成一个自解压包 **`SteamClone.exe`**，输出到脚本同目录。
+
+- 双击 `SteamClone.exe` 即启动图形界面；`bootstrap.ps1` 会找到 exe 的真实目录并注入 `STEAMCLONE_ROOT` / `STEAMCLONE_EXE`，因此设置文件写在 exe 同目录，选 U 盘时把 **exe 自身**复制到 `<U盘>\SteamClone\` 工作区（而不是 5 个源码文件）。
+- 拷给别人时只需这一个 exe；U 盘工作区里出现的是 `SteamClone.exe` 而不是 `SteamClone.cmd`。
+
+**必须知道的局限**：
+
+- 这是 **Windows 自解压包，不是原生编译程序**：运行时把脚本释放到 `%TEMP%\IXPxxx.TMP`，由 `bootstrap.ps1` 以隐藏控制台的方式调用 PowerShell，退出后自动清理。
+- 内部仍使用 `-ExecutionPolicy Bypass`，加上「自解压包内含 PowerShell 脚本」这一特征，**杀毒软件 / SmartScreen 误报概率明显高于原来的 `.cmd` 方式**，拷给别人时可能需要对方添加信任或直接改用脚本版。
+- 每次启动多一次解压，比 `.cmd` 略慢；生成的 exe 通常只有几十 KB（脚本被 CAB 压缩）。
+- 构建脚本须在交互式桌面会话运行；若静默模式 30 秒未产出，会自动改用 IExpress 图形模式重试并给出提示。
+- 若需要**原生 .NET exe**，得在有 C# 编译环境（Visual Studio / .NET SDK / 允许调用 `csc.exe`）的机器上编译一个 WinForms 启动器并把脚本作为资源内嵌；本仓库刻意不依赖该环境，故采用 IExpress 方案。
+
+> 构建生成的 `SteamClone.exe` 是产物，已由 `.gitignore` 排除，**不要提交到源码仓库**；要分发可以把它作为 GitHub Release 的附件上传。
+
+### 通过 GitHub Release 自动构建（推荐）
+
+`Launcher.cs` 与 `.github/workflows/release.yml` 组成 Release 策略：在 GitHub 的 **Windows 云端 runner** 上用系统自带 `csc.exe` 把 `Launcher.cs` 编译成 `/target:winexe` 的原生 .NET Framework 程序，并把 `SteamClone.ps1` 作为**嵌入资源**打进去，生成单个 `SteamClone.exe`，再由 workflow 自动挂到对应 tag 的 Release 上。
+
+- 源码仓库永远只有纯文本文件，不含任何二进制；exe 只出现在 Release 的 Assets 里。
+- Windows 10/11 自带 .NET Framework 4.x，对方无需安装任何运行环境。
+- 启动器把 exe 真实目录注入 `STEAMCLONE_ROOT` / `STEAMCLONE_EXE`，复用主脚本的 exe 模式；脚本覆盖写入 `%TEMP%\SteamClone\launcher`，不产生自解压临时目录。
+- 相比 IExpress 自解压包：这是**原生编译的 exe**，没有自解压壳，误报风险更低、启动更快、构建可复现。
+
+**触发方式**（不需要本地 git，网页操作即可）：
+
+1. 把 `Launcher.cs` 和 `.github/workflows/release.yml` 上传到仓库（见下一节）。
+2. 仓库 **Actions** 页 → 左侧 *Build release exe* → **Run workflow** → tag 填已有的 `v1.0.2` → 运行。约 1~2 分钟后 `v1.0.2` 的 Release 下多出 `SteamClone.exe`，不会改动已写好的 Release 说明。
+3. 以后发新版时推送 `v*` 开头的 tag（或创建 Release），workflow 会自动构建并附加 exe。
+
+**给别人的固定下载直链**（永远指向最新版）：
+
+```
+https://github.com/<你的用户名>/SteamClonePortable/releases/latest/download/SteamClone.exe
+```
+
+> 即便原生编译，内嵌 PowerShell 脚本仍可能触发少数杀软的启发式误报；彻底解决需要代码签名证书。误报时让对方核对源码或改用脚本版。公开仓库的 GitHub Actions 免费额度足够，`permissions: contents: write` 仅用于上传 Release 资产。
+
 ## 上传到 GitHub
 
 本仓库本身不含任何个人信息或 Valve 客户端文件，可直接分享。上传示例：
@@ -126,8 +168,10 @@ git remote add origin https://github.com/<你的用户名>/SteamClonePortable.gi
 git push -u origin main
 ```
 
-> 注意：`.gitignore` 已排除 `Steam/`、清单与设置文件；请不要把 U 盘上的客户端快照提交到公开仓库。
-> 只需要把 `SteamClone.cmd`、`SteamClone.ps1`、`README.md`、`LICENSE`、`.gitignore` 这 5 个文件放到 U 盘或电脑上；在「① 克隆 / 复制」点「选择 U 盘...」后，工具会自动把程序本体与工作区结构部署到 U 盘。
+> 注意：`.gitignore` 已排除 `Steam/`、清单、设置文件以及构建产物 `SteamClone.exe`；请不要把 U 盘上的客户端快照或生成的 exe 提交到源码仓库。
+> 源码仓库共 9 个纯文本文件：`SteamClone.cmd`、`SteamClone.ps1`、`README.md`、`LICENSE`、`.gitignore`，加上 exe 相关的 `build_exe.cmd`、`bootstrap.ps1`、`Launcher.cs`、`.github/workflows/release.yml`。
+> 带子目录的 workflow 文件可在网页端点 **Add file → Create new file**，文件名直接填 `.github/workflows/release.yml`（GitHub 会自动建目录）后粘贴内容提交。
+> 只需要把前 5 个文件放到 U 盘或电脑上；在「① 克隆 / 复制」点「选择 U 盘...」后，工具会自动把程序本体与工作区结构部署到 U 盘。
 
 ## 致谢与许可
 

@@ -5,6 +5,9 @@ SteamClone.manifest.json
 SteamClone-Info.txt
 SteamClone.settings.json
 
+# build_exe.cmd 生成的自解压包（产物，不放进源码仓库）
+SteamClone.exe
+
 # 日志与临时文件
 *.log
 *.tmp

@@ -40,6 +40,13 @@ $ErrorActionPreference = 'Stop'
 $APP_TITLE     = 'Steam 便携克隆工具'
 $APP_VERSION   = '1.0.2'
 $SCRIPT_DIR    = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+# exe 封装模式：自解压启动器会把真实的 exe 所在目录注入进来，
+# 避免把 IExpress 的临时解压目录误当成程序目录（设置、默认快照、本体部署都会用到它）
+if ($env:STEAMCLONE_ROOT -and (Test-Path -LiteralPath $env:STEAMCLONE_ROOT -PathType Container)) {
+    $SCRIPT_DIR = [System.IO.Path]::GetFullPath($env:STEAMCLONE_ROOT).TrimEnd('\')
+}
+$script:LauncherExe  = if ($env:STEAMCLONE_EXE -and (Test-Path -LiteralPath $env:STEAMCLONE_EXE -PathType Leaf)) { [string]$env:STEAMCLONE_EXE } else { $null }
+$script:LauncherName = if ($script:LauncherExe) { [System.IO.Path]::GetFileName($script:LauncherExe) } else { 'SteamClone.cmd' }
 $SETTINGS_PATH = Join-Path $SCRIPT_DIR 'SteamClone.settings.json'
 $LOG_DIR       = Join-Path $env:TEMP 'SteamClone'
 
@@ -127,10 +134,15 @@ function Copy-SelfToWorkspace {
     <# 把程序本体复制到 U 盘工作区（不含任何设置/清单/快照数据） #>
     param([string]$WorkDir)
     New-EmptyDir $WorkDir
-    foreach ($n in $SELF_FILES) {
-        $src = Join-Path $SCRIPT_DIR $n
-        if (Test-Path -LiteralPath $src -PathType Leaf) {
-            Copy-Item -LiteralPath $src -Destination (Join-Path $WorkDir $n) -Force
+    if ($script:LauncherExe) {
+        # exe 封装模式：把单个 exe 作为程序本体复制到工作区
+        Copy-Item -LiteralPath $script:LauncherExe -Destination (Join-Path $WorkDir $script:LauncherName) -Force
+    } else {
+        foreach ($n in $SELF_FILES) {
+            $src = Join-Path $SCRIPT_DIR $n
+            if (Test-Path -LiteralPath $src -PathType Leaf) {
+                Copy-Item -LiteralPath $src -Destination (Join-Path $WorkDir $n) -Force
+            }
         }
     }
     # U 盘上的副本使用相对路径，盘符变化后仍能找到同级 Steam 快照文件夹
@@ -507,7 +519,10 @@ function New-EmptyDir {
 }
 
 function Get-SelfSizeBytes {
-    <# 一份程序本体的总字节数（复制到 U 盘工作区的那几个文件） #>
+    <# 一份程序本体的总字节数（exe 模式为 exe 自身，否则为那几个源码文件） #>
+    if ($script:LauncherExe) {
+        try { return [long](Get-Item -LiteralPath $script:LauncherExe -Force).Length } catch { return [long]0 }
+    }
     $sum = [long]0
     foreach ($n in $SELF_FILES) {
         $p = Join-Path $SCRIPT_DIR $n
@@ -1311,7 +1326,7 @@ function Show-MainForm {
             if ($r.Bad -gt 0) { throw "校验发现 $($r.Bad) 个文件异常，建议重新执行「克隆 / 复制」。" }
         } -SuccessMessage '已通过完整性校验：U 盘客户端文件全部正常。'
     })
-    [void](New-Label $g3 'U 盘上直接运行 SteamClone.cmd 即可；盘符变化或找不到快照时，用「浏览...」重新选择 U 盘。' 14 88 860 20)
+    [void](New-Label $g3 "U 盘上直接运行 $script:LauncherName 即可；盘符变化或找不到快照时，用「浏览...」重新选择 U 盘。" 14 88 860 20)
 
     $g4 = New-Object System.Windows.Forms.GroupBox
     $g4.Text = '安装到本机'
@@ -1429,7 +1444,7 @@ function Show-MainForm {
             Refresh-SnapshotStats
             [void](Update-CapacityInfo)
             if ($DeployUsb -and -not $ReadOnly) {
-                Write-Log "U 盘工作区：$(Split-Path -Parent $target)（已复制程序本体，新电脑可直接运行其中的 SteamClone.cmd）"
+                Write-Log "U 盘工作区：$(Split-Path -Parent $target)（已复制程序本体，新电脑可直接运行其中的 $script:LauncherName）"
             }
             Write-Log "快照位置已设为：$script:PayloadDir"
         } catch { Write-Log "设置快照位置失败：$($_.Exception.Message)" 'ERROR' }
