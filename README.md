@@ -6,10 +6,10 @@ U 盘便携的 Steam 客户端克隆 / 安装工具（Windows，免安装，双�
 
 主界面分为两个醒目的板块：
 
-| 板块 | 使用位置 | 功能 |
-| --- | --- | --- |
+| 板块        | 使用位置         | 功能                                                                               |
+| --------- | ------------ | -------------------------------------------------------------------------------- |
 | ① 克隆 / 复制 | 已装 Steam 的电脑 | 自动搜索或手动选择 Steam 目录；点「选择 U 盘...」自动建立工作区；剔除个人信息；显示已复制文件的日期；「更新（重新复制）」增量同步 Steam 更新 |
-| ② 安装 | 新电脑 | 选择 U 盘（或 U 盘上的快照目录）与本机安装目录；一键复制客户端、写注册表、注册 `steam://` 协议、创建桌面与开始菜单图标 |
+| ② 安装      | 新电脑          | 选择 U 盘（或 U 盘上的快照目录）与本机安装目录；一键复制客户端、写注册表、注册 `steam://` 协议、创建桌面与开始菜单图标             |
 
 ## U 盘上的目录结构
 
@@ -34,7 +34,7 @@ U 盘便携的 Steam 客户端克隆 / 安装工具（Windows，免安装，双�
 - 若选择的是**本地磁盘目录**（非 U 盘），则沿用该目录作为快照目录，但仍需通过安全断言（不能是磁盘根目录，也不能是已有其他文件的目录）。
 - 默认（未选择 U 盘）快照目录是程序同目录下的 `Steam\`。
 
-> 本工具**不包含、不分发任何 Valve 二进制文件**。请用它搬运你自己电脑上已合法安装的 Steam 客户端。
+> 本工具**不包含、不分发任何 Valve 二进制文件**。请用它搬运你自己电脑上已合法安装的 Steam 客户端。  
 > Steam 是 Valve Corporation 的商标，本项目与 Valve 无关联。
 
 ## 使用方法
@@ -60,7 +60,7 @@ U 盘便携的 Steam 客户端克隆 / 安装工具（Windows，免安装，双�
 3. 选择安装目标目录（默认推荐 `C:\Program Files (x86)\Steam`），勾选创建桌面图标、开始菜单图标、注册 `steam://` 协议等，点「开始安装（一键完成）」。
 4. 完成后双击桌面 Steam 图标，直接弹出登录界面；首次可能只检查/下载少量增量更新，不需要重下整个客户端。
 
-> **权限说明**：写入 `HKCU` 注册表与桌面图标不需要管理员权限；若希望同时在「应用和功能」中显示 Steam 卸载项并写入 `HKLM`，请点右上角「以管理员运行」。
+> **权限说明**：写入 `HKCU` 注册表、桌面图标与**当前用户卸载项**都不需要管理员权限，普通权限安装后即可在「设置 → 应用」里看到 Steam，也能正常卸载。若希望卸载项对**所有账户**可见、并在「控制面板 → 程序和功能」显示，请点右上角「以管理员运行」后再安装一次（此时改写 `HKLM` 卸载项并自动删掉旧的 HKCU 项，避免重复显示）。
 
 ## 安全设计（v1.0.1）
 
@@ -92,12 +92,17 @@ U 盘便携的 Steam 客户端克隆 / 安装工具（Windows，免安装，双�
 
 - `HKCU\Software\Valve\Steam`：`SteamPath`、`SteamExe`、`Language`（并移除 `AutoLoginUser`）
 - `HKCU\Software\Classes\steam`：`steam://` URL 协议、默认图标与打开命令
-- 管理员权限下追加：`HKLM\SOFTWARE\WOW6432Node\Valve\Steam\InstallPath` 与 `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam`
+- **卸载项（v1.0.3 起始终写入，不再要求管理员）**：
+  - 普通权限 → `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Steam`
+  - 管理员权限 → `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam`（与官方一致，并清理旧的 HKCU 项）
+  - 字段按官方格式：`DisplayName`、`DisplayVersion`、`Publisher`、`URLInfoAbout`、`HelpLink`、`DisplayIcon`、`UninstallString`（指向快照中的 `uninstall.exe`）、`InstallLocation`、`InstallDate`、`NoModify`、`NoRepair`、`EstimatedSize`（按实际安装体积动态计算，KB）
+- 管理员权限下追加：`HKLM\SOFTWARE\WOW6432Node\Valve\Steam` 的 `InstallPath`、`Version` 等
 - 桌面 `Steam.lnk` 与开始菜单 `Steam.lnk`
 
 ## 常见问题
 
 - **为什么 U 盘建议用 exFAT / NTFS？** FAT32 不支持单个超过 4 GB 的文件；工具会在复制前检查并提示。本客户端最大单文件约 210 MB，通常没问题，但勾选游戏后很容易超过 4 GB。
+- **装完在「设置 → 应用」里看不到 Steam / 卸载工具里也找不到？** 早期版本只有以管理员运行时才写卸载项，普通权限会静默跳过。v1.0.3 起普通权限也会写入当前用户卸载项（`HKCU\...\Uninstall\Steam`）。用新版再点一次「开始安装」即可补上；若想让所有账户和控制面板也显示，点右上角「以管理员运行」后再装一次。卸载项里的 `UninstallString` 指向快照中自带的 `uninstall.exe`，可正常卸载。
 - **Steam 更新后要重做吗？** 不用从头来：回到源电脑重新点「更新（重新复制）」即可，只传变化的文件。
 - **U 盘盘符变了怎么办？** U 盘副本里的设置用相对路径 `Steam`，一般无需处理；必要时在「② 安装」板块点「浏览...」重新选一次 U 盘。
 - **提示 "Steam 正在运行"？** 请完全退出 Steam，包括右下角托盘图标（必要时任务管理器结束 `steam.exe`）。
@@ -144,8 +149,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\SteamClone.ps1 -SelfTest
 **触发方式**（不需要本地 git，网页操作即可）：
 
 1. 把 `Launcher.cs` 和 `.github/workflows/release.yml` 上传到仓库（见下一节）。
-2. 仓库 **Actions** 页 → 左侧 *Build release exe* → **Run workflow** → tag 填已有的 `v1.0.2` → 运行。约 1~2 分钟后 `v1.0.2` 的 Release 下多出 `SteamClone.exe`，不会改动已写好的 Release 说明。
+2. 仓库 **Actions** 页 → 左侧 *Build release exe* → **Run workflow** → tag 填已有的 `v1.0.3` → 运行。约 1~2 分钟后 `v1.0.3` 的 Release 下多出 `SteamClone.exe`，不会改动已写好的 Release 说明。
 3. 以后发新版时推送 `v*` 开头的 tag（或创建 Release），workflow 会自动构建并附加 exe。
+
+**发布 v1.0.3 的最短路径（把「应用和功能里看不到 Steam」的修复推上线）**：
+
+1. 网页进仓库根目录 → 点 `SteamClone.ps1` → 铅笔 Edit → 全选粘贴本地 `_github_upload\SteamClone.ps1` 的内容 → Commit；`README.md` 同样覆盖一次（其余 7 个文件与 v1.0.2 相同，不用动）。
+2. Releases → **Draft a new release** → tag 填 `v1.0.3`、标题 `SteamClonePortable v1.0.3` → Publish release。
+3. Actions → *Build release exe* → Run workflow → tag 填 `v1.0.3` → 运行；成功后 `v1.0.3` 下出现 `SteamClone.exe`。
+4. 用新版程序（或新版 exe）在新电脑上再点一次「开始安装（一键完成）」，卸载项即会补上，无需重新复制 1.57 GB 客户端。
 
 **给别人的固定下载直链**（永远指向最新版）：
 
@@ -168,9 +180,9 @@ git remote add origin https://github.com/<你的用户名>/SteamClonePortable.gi
 git push -u origin main
 ```
 
-> 注意：`.gitignore` 已排除 `Steam/`、清单、设置文件以及构建产物 `SteamClone.exe`；请不要把 U 盘上的客户端快照或生成的 exe 提交到源码仓库。
-> 源码仓库共 9 个纯文本文件：`SteamClone.cmd`、`SteamClone.ps1`、`README.md`、`LICENSE`、`.gitignore`，加上 exe 相关的 `build_exe.cmd`、`bootstrap.ps1`、`Launcher.cs`、`.github/workflows/release.yml`。
-> 带子目录的 workflow 文件可在网页端点 **Add file → Create new file**，文件名直接填 `.github/workflows/release.yml`（GitHub 会自动建目录）后粘贴内容提交。
+> 注意：`.gitignore` 已排除 `Steam/`、清单、设置文件以及构建产物 `SteamClone.exe`；请不要把 U 盘上的客户端快照或生成的 exe 提交到源码仓库。  
+> 源码仓库共 9 个纯文本文件：`SteamClone.cmd`、`SteamClone.ps1`、`README.md`、`LICENSE`、`.gitignore`，加上 exe 相关的 `build_exe.cmd`、`bootstrap.ps1`、`Launcher.cs`、`.github/workflows/release.yml`。  
+> 带子目录的 workflow 文件可在网页端点 **Add file → Create new file**，文件名直接填 `.github/workflows/release.yml`（GitHub 会自动建目录）后粘贴内容提交。  
 > 只需要把前 5 个文件放到 U 盘或电脑上；在「① 克隆 / 复制」点「选择 U 盘...」后，工具会自动把程序本体与工作区结构部署到 U 盘。
 
 ## 致谢与许可
