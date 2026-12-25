@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     SteamClonePortable - U 盘便携 Steam 客户端克隆工具（Windows）
 
@@ -38,7 +38,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $APP_TITLE     = 'Steam 便携克隆工具'
-$APP_VERSION   = '1.0.2'
+$APP_VERSION   = '1.0.3'
 $SCRIPT_DIR    = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 # exe 封装模式：自解压启动器会把真实的 exe 所在目录注入进来，
 # 避免把 IExpress 的临时解压目录误当成程序目录（设置、默认快照、本体部署都会用到它）
@@ -748,6 +748,38 @@ function Set-RegValue {
     }
 }
 
+function Write-UninstallEntry {
+    <# 按 Steam 官方卸载项格式写入；普通权限写 HKCU（当前用户可见），管理员写 HKLM（全机可见） #>
+    param(
+        [Parameter(Mandatory)][string]$Key,
+        [string]$Target, [string]$SteamExe, [string]$Version
+    )
+    $icon = Join-Path $Target 'uninstall.exe'
+    if (-not (Test-Path -LiteralPath $icon)) { $icon = $SteamExe }
+    $sizeKb = 1387312
+    try {
+        $sum = (Get-ChildItem -LiteralPath $Target -Recurse -File -Force -ErrorAction SilentlyContinue |
+                Measure-Object -Property Length -Sum).Sum
+        if ($sum -gt 0) { $sizeKb = [int][Math]::Min([Math]::Round($sum / 1KB), 4194303) }
+    } catch { }
+    $ver = $Version
+    if (-not $ver -or $ver -eq '未知') {
+        try { $ver = [string](Get-Item -LiteralPath $SteamExe).VersionInfo.FileVersion } catch { $ver = '1.0.0' }
+    }
+    Set-RegValue $Key 'DisplayName'     'Steam'
+    Set-RegValue $Key 'DisplayVersion'  $ver
+    Set-RegValue $Key 'Publisher'       'Valve Corporation'
+    Set-RegValue $Key 'URLInfoAbout'    'http://www.steampowered.com/'
+    Set-RegValue $Key 'HelpLink'        'http://support.steampowered.com/'
+    Set-RegValue $Key 'DisplayIcon'     $icon
+    Set-RegValue $Key 'UninstallString' "`"$icon`""
+    Set-RegValue $Key 'InstallLocation' $Target
+    Set-RegValue $Key 'InstallDate'     (Get-Date -Format 'yyyyMMdd')
+    Set-RegValue $Key 'NoModify'        1 'DWord'
+    Set-RegValue $Key 'NoRepair'        1 'DWord'
+    Set-RegValue $Key 'EstimatedSize'   $sizeKb 'DWord'
+}
+
 function Write-SteamRegistry {
     param(
         [string]$Target, [string]$SteamExe, [string]$Version,
@@ -773,8 +805,25 @@ function Write-SteamRegistry {
         Write-Log '已注册 steam:// 协议（当前用户）'
     }
 
+    # 卸载项必须写，否则「设置 → 应用」与控制面板/卸载工具里看不到 Steam。
+    # 管理员优先写全机 HKLM；普通权限退而写当前用户 HKCU，两者都不会漏。
+    if ($RegisterUninstall) {
+        $hkcuU = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Steam'
+        if (Test-IsAdmin) {
+            $hklmU = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam'
+            Write-UninstallEntry -Key $hklmU -Target $Target -SteamExe $SteamExe -Version $Version
+            if (Test-Path -LiteralPath $hkcuU) {
+                try { Remove-Item -LiteralPath $hkcuU -Recurse -Force; Write-Log '已移除旧的当前用户卸载项，避免应用列表重复显示' } catch { }
+            }
+            Write-Log '已写入全机卸载项（HKLM）：设置 → 应用、控制面板与卸载工具均可看到 Steam'
+        } else {
+            Write-UninstallEntry -Key $hkcuU -Target $Target -SteamExe $SteamExe -Version $Version
+            Write-Log '已写入当前用户卸载项（HKCU）：设置 → 应用与卸载工具可见；若需全机可见，请点「以管理员运行」后重新安装' 'WARN'
+        }
+    }
+
     if (-not (Test-IsAdmin)) {
-        Write-Log '当前非管理员：跳过 HKLM 安装信息/卸载项（不影响 Steam 启动与登录；如需系统卸载列表显示，请以管理员运行）' 'WARN'
+        Write-Log '当前非管理员：跳过 HKLM\Valve\Steam 安装信息（不影响 Steam 启动与登录）' 'WARN'
         return
     }
     $hklmV = 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam'
@@ -783,21 +832,7 @@ function Write-SteamRegistry {
     Set-RegValue $hklmV 'Universe' 'Public'
     Set-RegValue $hklmV 'ClientLauncherType' 0 'DWord'
     if ($Version -and $Version -ne '未知') { Set-RegValue $hklmV 'Version' $Version }
-
-    $uninst = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam'
-    Set-RegValue $uninst 'DisplayName' 'Steam'
-    Set-RegValue $uninst 'DisplayVersion' $Version
-    Set-RegValue $uninst 'Publisher' 'Valve Corporation'
-    Set-RegValue $uninst 'URLInfoAbout' 'http://www.steampowered.com/'
-    $icon = Join-Path $Target 'uninstall.exe'
-    if (-not (Test-Path -LiteralPath $icon)) { $icon = $SteamExe }
-    Set-RegValue $uninst 'DisplayIcon' $icon
-    Set-RegValue $uninst 'UninstallString' "`"$icon`""
-    Set-RegValue $uninst 'InstallLocation' $Target
-    Set-RegValue $uninst 'NoModify' 1 'DWord'
-    Set-RegValue $uninst 'NoRepair' 1 'DWord'
-    Set-RegValue $uninst 'EstimatedSize' 1387312 'DWord'
-    Write-Log '已写入 HKLM 安装信息与系统卸载项'
+    Write-Log '已写入 HKLM 安装信息'
 }
 
 function New-Shortcut {
@@ -1346,7 +1381,7 @@ function Show-MainForm {
     $chkDesk   = New-CheckBox $g4 '创建桌面「Steam」快捷方式' 16 104 280 $true
     $chkMenu   = New-CheckBox $g4 '创建开始菜单快捷方式' 306 104 240 $true
     $chkProto  = New-CheckBox $g4 '注册 steam:// 链接协议' 556 104 240 $true
-    $chkUninst = New-CheckBox $g4 '写入系统卸载信息（需管理员）' 16 128 280 $true
+    $chkUninst = New-CheckBox $g4 '写入卸载信息（应用和功能可见）' 16 128 300 $true
     $chkLaunch = New-CheckBox $g4 '完成后立即启动 Steam' 306 128 240 $false
 
     $btnClone = New-Button $panelInstall '开始安装（一键完成）' 16 338 260 42 $true
@@ -1354,7 +1389,12 @@ function Show-MainForm {
         Run-GuiAction -Action {
             if ([string]::IsNullOrWhiteSpace($txtDst.Text)) { throw '请选择安装目标目录。' }
             $r = Install-SteamPayload -Target $txtDst.Text -PayloadDir $script:PayloadDir -ManifestFile $script:ManifestPath -CreateDesktop $chkDesk.Checked -CreateStartMenu $chkMenu.Checked -RegisterProtocol $chkProto.Checked -RegisterUninstall $chkUninst.Checked -LaunchAfter $chkLaunch.Checked
-            "安装完成！`nSteam 已安装到：$($r.Target)`n现在双击桌面上的 Steam 图标，即可直接进入登录界面（最多检查一次更新）。"
+            $msg = "安装完成！`nSteam 已安装到：$($r.Target)`n现在双击桌面上的 Steam 图标，即可直接进入登录界面（最多检查一次更新）。"
+            if ($chkUninst.Checked) {
+                if (Test-IsAdmin) { $msg += "`n`n已写入全机卸载项：设置 → 应用、控制面板与卸载工具中均可看到 Steam。" }
+                else { $msg += "`n`n已写入当前用户卸载项：设置 → 应用中可看到 Steam。`n若需所有账户可见，请点右上角「以管理员运行」后重新安装一次。" }
+            }
+            $msg
         }
     })
     [void](New-Label $panelInstall '安装完成后打开桌面 Steam 图标，直接弹出登录界面，最多检查更新，不需要重新下载客户端。' 16 388 900 20)
