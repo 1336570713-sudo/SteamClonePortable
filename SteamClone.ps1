@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     SteamClonePortable - U 盘便携 Steam 客户端克隆工具（Windows）
 

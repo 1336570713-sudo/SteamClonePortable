@@ -19,8 +19,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("SteamClonePortable")]
 [assembly: AssemblyProduct("SteamClonePortable")]
 [assembly: AssemblyDescription("U-disk portable Steam client clone/install tool")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
 
 internal static class Launcher
 {
@@ -43,10 +43,21 @@ internal static class Launcher
             string dir = Path.Combine(Path.GetTempPath(), "SteamClone", "launcher");
             Directory.CreateDirectory(dir);
             string script = Path.Combine(dir, "SteamClone.ps1");
+            byte[] data;
             using (Stream s = asm.GetManifestResourceStream(resName))
+            using (MemoryStream ms = new MemoryStream())
+            {
+                s.CopyTo(ms);
+                data = ms.ToArray();
+            }
+            // Windows PowerShell 5.1 reads BOM-less UTF-8 as the system ANSI code page,
+            // which garbles all Chinese UI text. GitHub's web editor and checkout on a
+            // Windows runner can both strip the BOM, so enforce one here.
+            bool hasBom = (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF);
             using (FileStream f = new FileStream(script, FileMode.Create, FileAccess.Write, FileShare.Read))
             {
-                s.CopyTo(f);
+                if (!hasBom) f.Write(new byte[] { 0xEF, 0xBB, 0xBF }, 0, 3);
+                f.Write(data, 0, data.Length);
             }
 
             string win = Environment.GetEnvironmentVariable("WINDIR");
