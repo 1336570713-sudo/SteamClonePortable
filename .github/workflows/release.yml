@@ -2,16 +2,16 @@ name: Build release exe
 
 # Two ways to trigger:
 #  1) Actions -> "Build release exe" -> Run workflow, fill in an existing tag
-#     (e.g. v1.0.2) to append SteamClone.exe to an already published release.
+#     (e.g. v1.0.3) to append SteamClone.exe to an already published release.
 #  2) Push a tag starting with "v" (e.g. v1.0.3) to build and attach automatically.
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to attach the exe to (e.g. v1.0.2)'
+        description: 'Release tag to attach the exe to (e.g. v1.0.3)'
         required: true
-        default: 'v1.0.2'
+        default: 'v1.0.3'
   push:
     tags:
       - 'v*'
@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Compile native launcher
         shell: pwsh
@@ -45,7 +45,7 @@ jobs:
           Write-Output "SHA256: $((Get-FileHash SteamClone.exe -Algorithm SHA256).Hash)"
 
       - name: Attach exe to the release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
           files: SteamClone.exe
